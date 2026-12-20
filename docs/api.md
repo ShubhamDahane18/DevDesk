@@ -3,15 +3,17 @@
 The API is served under `/api`. In local development, the Vite server proxies
 `http://localhost:5173/api` to `http://localhost:5000/api`.
 
-All request and response bodies use JSON unless noted. No authentication is
-implemented. Examples below show contract shapes and are illustrative, not
-live production data.
+All request and response bodies use JSON unless noted. Issue and dashboard
+endpoints require the shared server-configured access password; no individual
+accounts or per-user authorization are implemented. Examples below show
+contract shapes and are illustrative, not live production data.
 
 ## Endpoints
 
 | Method | Path | Success | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | `200` | API and MongoDB readiness |
+| `POST` | `/api/auth/verify` | `200` | Verify the shared access password |
 | `GET` | `/api/dashboard/stats` | `200` | Dashboard issue totals and recent-created issues |
 | `GET` | `/api/issues` | `200` | Search, filter, and paginate issues |
 | `POST` | `/api/issues` | `201` | Create an issue |
@@ -20,6 +22,23 @@ live production data.
 | `PATCH` | `/api/issues/:id` | `200` | Partially update one or more issue fields |
 | `PATCH` | `/api/issues/:id/status` | `200` | Update only the issue status |
 | `DELETE` | `/api/issues/:id` | `204` | Delete an issue; response has no body |
+
+## Access control
+
+Set `ACCESS_PASSWORD` on the server to a random value of at least 32
+characters, without whitespace. Send it as a bearer credential on
+`POST /api/auth/verify` and every dashboard or issue request:
+
+```http
+Authorization: Bearer <ACCESS_PASSWORD>
+```
+
+Successful verification returns `{ "authenticated": true }`; missing or
+incorrect credentials return `401`. The browser keeps the password in memory
+only, so it must be entered again after a reload. `GET /api/health` remains
+public for readiness checks. All authorized visitors share the same issue
+workspace and permissions; there are no individual accounts or ownership
+boundaries.
 
 ## Issue representation
 
@@ -102,6 +121,10 @@ Issues in list results are ordered by `updatedAt` descending. Search is applied
 to the title using an escaped regular expression; search text is not treated as
 a regular-expression expression.
 
+Repeated `POST` requests are not deduplicated; each valid request creates a
+separate issue. Updates use last-write-wins behavior when multiple clients edit
+the same issue concurrently.
+
 ## Read and update
 
 `GET /api/issues/:id` returns `{ "issue": { ... } }`.
@@ -151,7 +174,7 @@ When the database is disconnected, it returns HTTP `503`:
 
 ## Errors and limits
 
-Validation errors return `400` with a top-level `error` and field-level
+Authentication failures return `401`. Validation errors return `400` with a top-level `error` and field-level
 `details`. Invalid ObjectIds return `400`; missing issues return `404`.
 Malformed JSON returns `400`, oversized request bodies return `413`, and
 unexpected server errors return a generic `500` message without a stack trace.

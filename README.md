@@ -5,8 +5,9 @@ team's software bugs from a single workspace. It combines an issue-management
 interface with a dashboard backed by MongoDB data.
 
 > **Assessment project:** This repository documents the features currently
-> implemented in the source. It does not claim a public deployment, production
-> data, or user authentication.
+> implemented in the source. It does not claim a public deployment or production
+> data. Access is protected by one shared server-configured password, not
+> individual user accounts.
 
 ## Problem statement
 
@@ -25,6 +26,8 @@ aggregated dashboard summaries through a React client and an Express REST API.
 - Responsive navigation and issue views with loading, empty, and error states.
 - API validation, centralized error responses, CORS allow-listing, Helmet,
   request logging in development, and API rate limiting.
+- Shared-password access control for issue and dashboard APIs; the password is
+  configured on the server and is not saved in browser storage.
 
 The dashboard fetches API data when its page loads; it does not use WebSockets
 or background polling. See [Known limitations](#known-limitations).
@@ -51,9 +54,9 @@ or background polling. See [Known limitations](#known-limitations).
 
 ```text
 Browser (React)
-  └── Axios API service
+  └── Shared-password gate and Axios API service
        └── Vite /api development proxy
-            └── Express middleware (Helmet, CORS, JSON, rate limit)
+            └── Express middleware (access control, Helmet, CORS, JSON, rate limit)
                  ├── Zod request validation and ObjectId checks
                  ├── Routes and controllers
                  └── Mongoose models
@@ -72,6 +75,7 @@ dashboard summaries are computed with a MongoDB aggregation pipeline.
 │   ├── src/
 │   │   ├── components/       Shared layout and UI components
 │   │   ├── features/
+│   │   │   ├── auth/         Shared-password login gate
 │   │   │   ├── dashboard/    Dashboard and charts
 │   │   │   └── issues/       Issue list, form, details, and API service
 │   │   ├── services/         Axios client and toast notifications
@@ -123,7 +127,8 @@ query parameters, status codes, and examples are in **[API documentation](docs/a
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | API and MongoDB readiness |
+| `GET` | `/health` | API and MongoDB readiness (public) |
+| `POST` | `/auth/verify` | Verify the shared access password |
 | `GET` | `/dashboard/stats` | Total and grouped counts, plus five recently created issues |
 | `GET` | `/issues` | Search, filter, and paginate issues |
 | `POST` | `/issues` | Create an issue |
@@ -133,15 +138,18 @@ query parameters, status codes, and examples are in **[API documentation](docs/a
 | `PATCH` | `/issues/:id/status` | Update only the status |
 | `DELETE` | `/issues/:id` | Delete an issue |
 
-The API rejects unknown write fields, validates ObjectIds and enum values, and
-returns structured validation errors. It uses standard HTTP status codes,
-including `201` for creation, `204` for deletion, `400` for invalid input,
-`404` for missing resources, and `503` for an unavailable health check.
+Issue and dashboard endpoints require `Authorization: Bearer <ACCESS_PASSWORD>`.
+The shared password is held in browser memory only and must be re-entered after
+a page reload. `/api/health` is public. The API rejects unknown write fields,
+validates ObjectIds and enum values, and returns structured validation errors.
+It uses standard HTTP status codes, including `201` for creation, `204` for
+deletion, `400` for invalid input, `401` for missing/invalid access, `404` for
+missing resources, and `503` for an unavailable health check.
 
 ## Installation and environment configuration
 
-Requirements: Node.js 20 or newer, npm, and a reachable MongoDB instance. A
-local MongoDB server or MongoDB Atlas can be used.
+Requirements: Node.js 20.19.0 or newer, npm, and a reachable MongoDB
+instance. A local MongoDB server or MongoDB Atlas can be used.
 
 1. Install dependencies from the repository root:
 
@@ -162,9 +170,15 @@ local MongoDB server or MongoDB Atlas can be used.
    ```
 
 3. Edit `server/.env`. Set `MONGODB_URI` to your local MongoDB URI or Atlas
-   connection string. For Atlas, configure the database user's permissions
-   and network access in Atlas. Never commit or share the real environment
-   file.
+   connection string, and set `ACCESS_PASSWORD` to a random secret of at least
+   32 characters with no whitespace. Generate one with:
+
+   ```sh
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+   ```
+
+   For Atlas, configure the database user's permissions and network access in
+   Atlas. Never commit or share the real environment file or access password.
 
 The validated server variables are:
 
@@ -174,6 +188,7 @@ The validated server variables are:
 | `PORT` | No | `5000`; server listening port |
 | `CLIENT_ORIGIN` | No | `http://localhost:5173`; allowed browser origin |
 | `MONGODB_URI` | Yes | MongoDB connection string |
+| `ACCESS_PASSWORD` | Yes | Shared access password; minimum 32 characters, no whitespace |
 
 `server/.env` is loaded before the repository-root `.env` compatibility
 fallback. Existing process environment variables are not overwritten by
@@ -245,10 +260,20 @@ and testing. The records distinguish retained prompt excerpts and verified
 outcomes from manual review that was not recorded. See
 [Code0 activity records](docs/code0/README.md).
 
+## Independent Copilot review
+
+GitHub Copilot's subsequent audit and approved improvements are documented
+separately from Code0's original implementation history. See the
+[Copilot review record](docs/copilot-review.md).
+
 ## Known limitations
 
-- The application has one shared issue workspace and no accounts,
-  authentication, authorization, or tenant isolation.
+- The application has one shared issue workspace and a shared access password;
+  it has no individual accounts, user roles, ownership, or tenant isolation.
+- Authenticated users share the same access password and can manage all issues.
+  Rotate the password if it is shared beyond the intended demo audience.
+- Repeated create requests are not deduplicated, and concurrent edits use
+  last-write-wins behavior.
 - Dashboard data is fetched on page load; no live push updates or polling are
   implemented.
 - Search is an escaped regex over issue titles and may need a different search
@@ -262,7 +287,8 @@ outcomes from manual review that was not recorded. See
 
 ## Future improvements
 
-- Add authentication, authorization, and workspace-level data isolation.
+- Add individual accounts, role-based authorization, and workspace-level data
+  isolation if the project grows beyond a controlled shared demo.
 - Add browser-driven tests for responsive layouts and user workflows.
 - Add an explicit refresh or real-time update strategy for dashboard metrics.
 - Evaluate indexed search and query performance with realistic data volumes.

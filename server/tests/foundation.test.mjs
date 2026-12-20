@@ -28,6 +28,7 @@ describe("server foundation", () => {
         PORT: "5000",
         CLIENT_ORIGIN: "http://localhost:5173",
         MONGODB_URI: "mongodb+srv://cluster.example/devdesk",
+        ACCESS_PASSWORD: "test-access-password-that-is-long-enough",
       }).success,
     ).toBe(true);
 
@@ -56,6 +57,26 @@ describe("server foundation", () => {
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
   });
 
+  test("requires the shared access password for issue and dashboard APIs", async () => {
+    await request(app).get("/api/issues").expect(401);
+    await request(app).get("/api/dashboard/stats").expect(401);
+    await request(app)
+      .post("/api/auth/verify")
+      .set("Authorization", "Bearer invalid-access-password")
+      .expect(401);
+
+    const verified = await request(app)
+      .post("/api/auth/verify")
+      .set("Authorization", `Bearer ${env.ACCESS_PASSWORD}`)
+      .expect(200);
+    expect(verified.body).toEqual({ authenticated: true });
+
+    await request(app)
+      .get("/api/issues")
+      .set("Authorization", `Bearer ${env.ACCESS_PASSWORD}`)
+      .expect(200);
+  });
+
   test("sets CORS for the configured client origin", async () => {
     const response = await request(app)
       .get("/api/health")
@@ -78,7 +99,10 @@ describe("server foundation", () => {
     const missing = await request(app).get("/api/not-a-route").expect(404);
     expect(missing.body).toEqual({ error: "Resource not found" });
 
-    const issues = await request(app).get("/api/issues").expect(200);
+    const issues = await request(app)
+      .get("/api/issues")
+      .set("Authorization", `Bearer ${env.ACCESS_PASSWORD}`)
+      .expect(200);
     expect(issues.headers.ratelimit).toContain("limit=100");
   });
 

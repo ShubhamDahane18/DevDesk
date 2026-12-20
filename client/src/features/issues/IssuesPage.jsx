@@ -13,9 +13,9 @@ import {
 import { getErrorMessage } from "../../services/api.js";
 
 const filtersList = [
-  { name: "status", label: "Status", options: statusOptions },
-  { name: "priority", label: "Priority", options: priorityOptions },
-  { name: "category", label: "Category", options: categoryOptions },
+  { name: "status", label: "Status", allLabel: "All statuses", options: statusOptions },
+  { name: "priority", label: "Priority", allLabel: "All priorities", options: priorityOptions },
+  { name: "category", label: "Category", allLabel: "All categories", options: categoryOptions },
 ];
 
 export default function IssuesPage() {
@@ -111,7 +111,7 @@ export default function IssuesPage() {
               className="min-h-10 w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
             />
           </label>
-          {filtersList.map(({ name, label, options }) => (
+          {filtersList.map(({ name, label, allLabel, options }) => (
             <label key={name}>
               <span className="sr-only">Filter by {label.toLowerCase()}</span>
               <select
@@ -120,7 +120,7 @@ export default function IssuesPage() {
                 onChange={updateFilter}
                 className="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
               >
-                <option value="">All {label.toLowerCase()}s</option>
+                <option value="">{allLabel}</option>
                 {options.map((option) => <option key={option} value={option}>{option}</option>)}
               </select>
             </label>

@@ -24,16 +24,23 @@ Do not rewrite existing history or commit generated files or local environment
 files merely to match this suggestion. Review the current Git status and
 diff before staging.
 
-## Current evidence
+## Current evidence (2026-12-20)
 
-- Latest recorded `npm test`: 2 suites passed, 15 tests passed.
-- Latest recorded `npm run build`: succeeded; Vite transformed 2,084 modules.
-- Automated backend integration tests use an isolated in-memory MongoDB.
-- A current live Atlas connection, a fresh install, and browser workflows have
-  not been verified in this documentation task.
+- `npm test`: 2 suites passed, 17 tests passed on Node 20.19.0.
+- `npm run build`: succeeded; Vite transformed 2,086 modules.
+- `npm audit`: zero reported vulnerabilities after updating the MongoDB driver
+  dependency chain and safe transitive test-tool overrides.
+- Automated backend integration tests use an isolated in-memory MongoDB and
+  cover the shared-password gate, CRUD, validation, search/filter/pagination,
+  empty dashboard results, and error responses.
+- Browser workflows were exercised against a temporary in-memory MongoDB
+  instance. A live Atlas connection and a fresh clean-checkout installation
+  have not been verified.
 - No genuine screenshots were supplied or captured; see
   [`screenshots/`](screenshots/).
 - No push, publication, visibility change, or GitHub metadata update was made.
+- The backend now requires `ACCESS_PASSWORD`; no production database settings
+  or credentials were changed during the review.
 
 ## Before submission
 
@@ -42,8 +49,12 @@ diff before staging.
   build output is staged.
 - [ ] Install dependencies from a clean checkout with `npm install`.
 - [ ] Configure `server/.env` with a private MongoDB URI and start MongoDB.
-- [ ] Start both workspaces and verify the frontend, API health endpoint, and
-  issue create/update/delete flows in a browser.
+- [ ] Configure a unique, random `ACCESS_PASSWORD` of at least 32 characters.
+- [x] Verify the frontend login gate, dashboard, issue create/details/edit,
+  status update, delete, search, filters, pagination, and mobile navigation
+  against an isolated test database.
+- [ ] Verify a live Atlas connection and deployed environment configuration
+  before using any production data.
 - [ ] Capture genuine screenshots with non-sensitive data and add them under
   `docs/screenshots/`.
 - [ ] Run `npm test` and `npm run build` against the final staged source.

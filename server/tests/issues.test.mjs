@@ -7,6 +7,11 @@ import Issue from "../src/models/Issue.js";
 
 let mongo;
 
+function authorizedRequest(method, path) {
+  return request(app)[method](path)
+    .set("Authorization", `Bearer ${process.env.ACCESS_PASSWORD}`);
+}
+
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
@@ -23,8 +28,7 @@ afterAll(async () => {
 
 describe("issue API", () => {
   test("creates an issue with default fields and returns its details", async () => {
-    const created = await request(app)
-      .post("/api/issues")
+    const created = await authorizedRequest("post", "/api/issues")
       .send({ title: "Login fails", description: "Login returns an error" })
       .expect(201);
 
@@ -35,25 +39,21 @@ describe("issue API", () => {
       category: "Other",
     });
 
-    const detail = await request(app)
-      .get(`/api/issues/${created.body.issue._id}`)
+    const detail = await authorizedRequest("get", `/api/issues/${created.body.issue._id}`)
       .expect(200);
     expect(detail.body.issue.title).toBe("Login fails");
   });
 
   test("validates writes and rejects invalid filters", async () => {
-    await request(app)
-      .post("/api/issues")
+    await authorizedRequest("post", "/api/issues")
       .send({ title: "", description: "Missing title", status: "Done" })
       .expect(400);
 
-    await request(app)
-      .post("/api/issues")
+    await authorizedRequest("post", "/api/issues")
       .send({ title: "Missing description" })
       .expect(400);
 
-    await request(app)
-      .post("/api/issues")
+    await authorizedRequest("post", "/api/issues")
       .send({
         title: "Invalid priority",
         description: "Invalid enum",
@@ -61,8 +61,7 @@ describe("issue API", () => {
       })
       .expect(400);
 
-    await request(app)
-      .post("/api/issues")
+    await authorizedRequest("post", "/api/issues")
       .send({
         title: "Mass assignment",
         description: "Extra properties are rejected",
@@ -70,10 +69,12 @@ describe("issue API", () => {
       })
       .expect(400);
 
-    await request(app).get("/api/issues?priority=Urgent").expect(400);
-    await request(app).get("/api/issues?page=0").expect(400);
-    await request(app).get("/api/issues?limit=101").expect(400);
-    await request(app).patch(`/api/issues/${new mongoose.Types.ObjectId()}`).send({}).expect(400);
+    await authorizedRequest("get", "/api/issues?priority=Urgent").expect(400);
+    await authorizedRequest("get", "/api/issues?page=0").expect(400);
+    await authorizedRequest("get", "/api/issues?limit=101").expect(400);
+    await authorizedRequest("patch", `/api/issues/${new mongoose.Types.ObjectId()}`)
+      .send({})
+      .expect(400);
   });
 
   test("lists issues with page metadata and applies title search and filters", async () => {
@@ -87,7 +88,7 @@ describe("issue API", () => {
       })),
     );
 
-    const firstPage = await request(app).get("/api/issues").expect(200);
+    const firstPage = await authorizedRequest("get", "/api/issues").expect(200);
     expect(firstPage.body.issues).toHaveLength(10);
     expect(firstPage.body.pagination).toEqual({
       page: 1,
@@ -96,8 +97,7 @@ describe("issue API", () => {
       totalPages: 2,
     });
 
-    const secondPage = await request(app)
-      .get("/api/issues?page=2&limit=5")
+    const secondPage = await authorizedRequest("get", "/api/issues?page=2&limit=5")
       .expect(200);
     expect(secondPage.body.issues).toHaveLength(5);
     expect(secondPage.body.pagination).toMatchObject({
@@ -107,17 +107,34 @@ describe("issue API", () => {
       totalPages: 3,
     });
 
-    const lastPage = await request(app)
-      .get("/api/issues?page=3&limit=5")
+    const lastPage = await authorizedRequest("get", "/api/issues?page=3&limit=5")
       .expect(200);
     expect(lastPage.body.issues).toHaveLength(2);
 
-    const filtered = await request(app)
-      .get("/api/issues?search=LOGIN&status=In%20Progress&priority=High&category=Frontend")
+    const filtered = await authorizedRequest(
+      "get",
+      "/api/issues?search=LOGIN&status=In%20Progress&priority=High&category=Frontend",
+    )
       .expect(200);
     expect(filtered.body.issues).toHaveLength(1);
     expect(filtered.body.issues[0].title).toBe("Login flow broken");
     expect(filtered.body.pagination.total).toBe(1);
+
+    const noMatches = await authorizedRequest("get", "/api/issues?search=no-match")
+      .expect(200);
+    expect(noMatches.body.issues).toEqual([]);
+    expect(noMatches.body.pagination).toMatchObject({ total: 0, totalPages: 0 });
+  });
+
+  test("returns empty dashboard totals when the database has no issues", async () => {
+    const stats = await authorizedRequest("get", "/api/dashboard/stats").expect(200);
+    expect(stats.body).toEqual({
+      total: 0,
+      byStatus: {},
+      byPriority: {},
+      byCategory: {},
+      recentIssues: [],
+    });
   });
 
   test("searches titles, applies filters, and aggregates dashboard counts", async () => {
@@ -138,13 +155,15 @@ describe("issue API", () => {
       },
     ]);
 
-    const filtered = await request(app)
-      .get("/api/issues?search=LOGIN&status=In%20Progress&category=Frontend")
+    const filtered = await authorizedRequest(
+      "get",
+      "/api/issues?search=LOGIN&status=In%20Progress&category=Frontend",
+    )
       .expect(200);
     expect(filtered.body.issues).toHaveLength(1);
     expect(filtered.body.issues[0].title).toBe("Login flow broken");
 
-    const stats = await request(app).get("/api/dashboard/stats").expect(200);
+    const stats = await authorizedRequest("get", "/api/dashboard/stats").expect(200);
     expect(stats.body).toMatchObject({
       total: 2,
       byStatus: { "In Progress": 1, Open: 1 },
@@ -177,7 +196,7 @@ describe("issue API", () => {
       { timestamps: false },
     );
 
-    const stats = await request(app).get("/api/dashboard/stats").expect(200);
+    const stats = await authorizedRequest("get", "/api/dashboard/stats").expect(200);
     expect(stats.body.recentIssues[0]._id).toBe(newerIssue.id);
     expect(stats.body.recentIssues[1]._id).toBe(olderIssue.id);
   });
@@ -188,8 +207,7 @@ describe("issue API", () => {
       description: "Does not submit",
     });
 
-    await request(app)
-      .put(`/api/issues/${issue.id}`)
+    await authorizedRequest("put", `/api/issues/${issue.id}`)
       .send({
         title: "Button fixed",
         description: "Submits successfully",
@@ -208,14 +226,12 @@ describe("issue API", () => {
         });
       });
 
-    await request(app)
-      .patch(`/api/issues/${issue.id}/status`)
+    await authorizedRequest("patch", `/api/issues/${issue.id}/status`)
       .send({ status: "Resolved" })
       .expect(200)
       .expect(({ body }) => expect(body.issue.status).toBe("Resolved"));
 
-    await request(app)
-      .patch(`/api/issues/${issue.id}`)
+    await authorizedRequest("patch", `/api/issues/${issue.id}`)
       .send({ priority: "Critical" })
       .expect(200)
       .expect(({ body }) => {
@@ -225,29 +241,33 @@ describe("issue API", () => {
   });
 
   test("rejects invalid and nonexistent IDs and deletes existing issues", async () => {
-    await request(app).get("/api/issues/not-an-object-id").expect(400);
-    await request(app).put("/api/issues/not-an-object-id").send({}).expect(400);
-    await request(app).patch("/api/issues/not-an-object-id/status").send({ status: "Open" }).expect(400);
-    await request(app).delete("/api/issues/not-an-object-id").expect(400);
+    await authorizedRequest("get", "/api/issues/not-an-object-id").expect(400);
+    await authorizedRequest("put", "/api/issues/not-an-object-id").send({}).expect(400);
+    await authorizedRequest("patch", "/api/issues/not-an-object-id/status")
+      .send({ status: "Open" })
+      .expect(400);
+    await authorizedRequest("delete", "/api/issues/not-an-object-id").expect(400);
 
     const missingId = new mongoose.Types.ObjectId().toString();
-    await request(app).get(`/api/issues/${missingId}`).expect(404);
-    await request(app).put(`/api/issues/${missingId}`).send({
+    await authorizedRequest("get", `/api/issues/${missingId}`).expect(404);
+    await authorizedRequest("put", `/api/issues/${missingId}`).send({
       title: "Missing",
       description: "Missing",
       status: "Open",
       priority: "Low",
       category: "Other",
     }).expect(404);
-    await request(app).patch(`/api/issues/${missingId}/status`).send({ status: "Open" }).expect(404);
-    await request(app).delete(`/api/issues/${missingId}`).expect(404);
+    await authorizedRequest("patch", `/api/issues/${missingId}/status`)
+      .send({ status: "Open" })
+      .expect(404);
+    await authorizedRequest("delete", `/api/issues/${missingId}`).expect(404);
 
     const issue = await Issue.create({
       title: "Delete me",
       description: "Remove this issue",
     });
 
-    await request(app).delete(`/api/issues/${issue.id}`).expect(204);
-    await request(app).get(`/api/issues/${issue.id}`).expect(404);
+    await authorizedRequest("delete", `/api/issues/${issue.id}`).expect(204);
+    await authorizedRequest("get", `/api/issues/${issue.id}`).expect(404);
   });
 });

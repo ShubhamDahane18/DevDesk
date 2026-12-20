@@ -44,7 +44,7 @@ export async function getIssue(request, response) {
 
 export async function updateIssue(request, response) {
   const issue = await Issue.findByIdAndUpdate(request.params.id, request.body, {
-    new: true,
+    returnDocument: "after",
     runValidators: true,
   });
   if (!issue) throw new ApiError(404, "Issue not found");
@@ -55,7 +55,7 @@ export async function replaceIssue(request, response) {
   const issue = await Issue.findByIdAndUpdate(
     request.params.id,
     { $set: request.body },
-    { new: true, runValidators: true, overwrite: false },
+    { returnDocument: "after", runValidators: true, overwrite: false },
   );
   if (!issue) throw new ApiError(404, "Issue not found");
   response.json({ issue });
@@ -65,7 +65,7 @@ export async function updateIssueStatus(request, response) {
   const issue = await Issue.findByIdAndUpdate(
     request.params.id,
     { $set: { status: request.body.status } },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   );
   if (!issue) throw new ApiError(404, "Issue not found");
   response.json({ issue });

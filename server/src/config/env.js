@@ -24,6 +24,10 @@ export const environmentSchema = z.object({
       (value) => value.startsWith("mongodb://") || value.startsWith("mongodb+srv://"),
       "MONGODB_URI must be a MongoDB connection string",
     ),
+  ACCESS_PASSWORD: z
+    .string()
+    .min(32, "ACCESS_PASSWORD must be at least 32 characters")
+    .regex(/^\S+$/, "ACCESS_PASSWORD must not contain whitespace"),
 });
 
 const result = environmentSchema.safeParse(process.env);
