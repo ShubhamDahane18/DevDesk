@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.code0/
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+/server/.env
+npm-debug.log*
+**/*.pem
+**/*.key
+**/credentials.*
+**/secrets/
